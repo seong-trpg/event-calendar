@@ -290,6 +290,9 @@ body.pip button.back:hover { color: var(--ink); }
 body.pip .goal input { width: 12px; height: 12px; margin: 0; }
 body.pip .goal .what { flex-wrap: nowrap; gap: 5px; }
 body.pip .nm, body.pip .pj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pip .goal { cursor: default; }
+body.pip .goal input, body.pip .goal .move { cursor: pointer; }
+body.pip .goal .move:hover { text-decoration: underline; }
 body.pip .pj { flex: none; max-width: 50%; }
 body.pip .meta { display: flex; gap: 5px; font-size: 11px; font-weight: 400; color: var(--sub); white-space: nowrap; }
 body.pip .meta .late { color: var(--warn); }

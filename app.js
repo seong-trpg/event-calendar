@@ -687,7 +687,8 @@ function checklistPanel(tasks, mini = false) {
     onSave: values => { list.push({ id: newId(), ...values, done: false }); save(); } });
 
   // 오늘 하기 버튼: "그 외"에 있는 일을 오늘 구역으로 올리거나 다시 내립니다. 올린 날짜를 적어 두므로 다음 날이면 저절로 풀립니다.
-  const pin = v => !movable(v) ? h('i') : button(pinned(v) ? '↓ 내리기' : '↑ 오늘', () => { v.entry.today = pinned(v) ? '' : today(); hold(v.entry); }, 'tiny');
+  const togglePin = v => { v.entry.today = pinned(v) ? '' : today(); hold(v.entry); };
+  const pin = v => !movable(v) ? h('i') : button(pinned(v) ? '↓ 내리기' : '↑ 오늘', () => togglePin(v), 'tiny');
   // 한 줄: 체크박스 | 이름 + 지금 단계(옆으로 나란히) | 오늘 하기 | 남은 시간 | 빼기(직접 적은 일만)
   const row = v => h('div', { class: 'goal' + (v.done ? ' done' : '') },
     h('input', { type: 'checkbox', checked: v.done, onchange: v.check, 'aria-label': v.text + ' 끝냄' }),
@@ -703,6 +704,7 @@ function checklistPanel(tasks, mini = false) {
   //   - 그 프로젝트의 일들이 똑같이 가진 것(지금 단계, 남은 시간)은 프로젝트 줄에 한 번만 적고, 다른 것만 각 줄에 적습니다
   //   - 일이 하나뿐이면 프로젝트 줄을 따로 두지 않고 그 한 줄 앞에 프로젝트 이름을 붙입니다
   //   - 줄 끝의 ‹ 는 한 단계 뒤로 (체크는 한 단계 앞으로)
+  //   - 이름을 누르면 오늘로 올리거나 다시 내립니다. 체크는 체크박스로만 합니다 (오늘 마감인 일과 시안 체크부터의 일은 자리가 정해져 있어 움직이지 않습니다)
   const left = v => untilText(v.target).replace(' 남음', '');
   const meta = (step, until, late) => h('span', { class: 'meta' }, step && h('b', { style: { color: LOOK[step].color } }, step), until && h('span', { class: late ? 'late' : '' }, until));
   const miniGroup = ([project, group], noStep) => {
@@ -714,7 +716,7 @@ function checklistPanel(tasks, mini = false) {
         h('span', { class: 'nm' }, name), project && h('small', {}, dday(project.date)), meta(step, until, group[0].late)),
       group.map(v => h('label', { class: 'goal' + (v.done ? ' done' : '') },
         h('input', { type: 'checkbox', checked: v.done, onchange: v.check }),
-        h('span', { class: 'what' }, solo && project && [h('b', { class: 'pj', style: { color: project.color } }, name), h('small', {}, dday(project.date))], h('span', { class: 'nm' }, v.name)),
+        h('span', { class: 'what' }, solo && project && [h('b', { class: 'pj', style: { color: project.color } }, name), h('small', {}, dday(project.date))], h('span', { class: 'nm' + (movable(v) ? ' move' : ''), title: movable(v) && (pinned(v) ? '내리기' : '오늘로 올리기'), onclick: e => { e.preventDefault(); movable(v) && togglePin(v); } }, v.name)),
         meta(step == null && v.step, until == null && left(v), v.late),
         v.back ? h('button', { type: 'button', class: 'back', title: '이전 단계로', onclick: e => { e.preventDefault(); v.back(); } }, '‹') : h('i', { class: 'back' })))];
   };
