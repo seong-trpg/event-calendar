@@ -776,7 +776,6 @@ async function togglePip() {
     document.querySelectorAll('link[rel=stylesheet]').forEach(link => win.document.head.append(h('link', { rel: 'stylesheet', href: link.href })));
     win.document.title = '체크리스트';
     win.document.documentElement.lang = 'ko';
-    if (document.documentElement.dataset.theme) win.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
     win.document.body.className = 'pip';
     win.addEventListener('pagehide', () => { pip.win = null; render(); });
     pip.win = win;
@@ -787,6 +786,8 @@ async function togglePip() {
 // 작은 창을 다시 그립니다. 내용이 바뀔 때마다(render), 그리고 남은 시간이 흐르도록 30초마다.
 function drawPip() {
   if (!pip.win) return;
+  // 작은 창은 창 테두리가 어두워서 혼자 다크 모드로 판정되곤 합니다. 사이트 화면의 밝기를 그대로 따르게 못 박아 둡니다.
+  pip.win.document.documentElement.dataset.theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   pip.win.document.body.replaceChildren(checklistPanel(sortedProjects().filter(p => !p.archived).flatMap(tasksOf), true));
 }
 
