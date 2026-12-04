@@ -1,0 +1,298 @@
+/* ==========================================================================
+   행사 일정 캘린더 · 스타일
+   --------------------------------------------------------------------------
+     1. 색과 글꼴 (여기만 바꾸면 전체 분위기가 바뀝니다)
+     2. 기본 요소      버튼, 입력 칸, 꼬리표
+     3. 뼈대           메뉴 + 본문
+     4. 공용 부품      할 일 줄, 타임라인, 첨부, 입력 창
+     5. 화면별         캘린더, 프로젝트, 설정
+     6. 좁은 화면(휴대폰)
+   프로젝트 색은 각 요소에 --c 로 들어옵니다.
+   ========================================================================== */
+
+/* ---------- 1. 색과 글꼴 ---------- */
+:root {
+  --bg: #E9ECF1;      /* 바탕 */
+  --surface: #FFFFFF; /* 카드, 창 */
+  --soft: #F4F6F9;    /* 옅은 칸 */
+  --ink: #161A23;     /* 글자 */
+  --sub: #5C6472;     /* 보조 글자 */
+  --line: #D9DEE6;    /* 선 */
+  --warn: #C8362B;    /* 지남, 경고 */
+  --ok: #1F8A5B;      /* 끝낸 단계 */
+  --today: #FFF3C4;   /* 오늘 */
+  --nav: #1B2030;     /* 메뉴 바탕 */
+  --nav-ink: #C9CFDB;
+  --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --c: var(--ink);
+  /* 배치: 왼쪽 메뉴 + 본문. 캘린더 화면은 달력과 프로젝트 카드가 좌우로 나뉩니다. */
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151C; --surface: #1B202B; --soft: #232937; --ink: #E8EBF1; --sub: #9AA3B2; --line: #343C4D;
+  --warn: #F0685C; --ok: #4CC38A; --today: #3D3610; --nav: #0D1016; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #12151C; --surface: #1B202B; --soft: #232937; --ink: #E8EBF1; --sub: #9AA3B2; --line: #343C4D;
+  --warn: #F0685C; --ok: #4CC38A; --today: #3D3610; --nav: #0D1016; color-scheme: dark;
+}
+
+/* ---------- 2. 기본 요소 ---------- */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { font: 14px/1.5 var(--font); color: var(--ink); background: var(--bg); display: flex; }
+h2 { font-size: 18px; text-wrap: balance; }
+h3 { font-size: 14px; }
+h4 { font-size: 12px; color: var(--sub); margin-top: 10px; }
+small, .note, .empty { font-size: 12px; color: var(--sub); }
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.btn.danger  { color: var(--warn); border-color: var(--warn); margin-right: auto; }
+.btn.ghost   { border-style: dashed; color: var(--sub); background: none; }
+.btn.tiny    { padding: 0 7px; font-size: 12px; color: var(--sub); }
+.dday { font-size: 12px; font-weight: 700; background: var(--c); color: #fff; border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.dot  { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.bar  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 18px 0 8px; }
+.bar h3 { margin-right: auto; }
+.warn { color: var(--warn); font-size: 12px; font-weight: 500; }
+
+/* ---------- 3. 뼈대 ---------- */
+#nav { width: 190px; flex: none; background: var(--nav); color: var(--nav-ink); padding: 16px 12px; display: flex; flex-direction: column; gap: 3px; overflow-y: auto; font-size: 13px; }
+#nav h1 { font-size: 16px; color: #fff; padding: 0 8px 10px; }
+#nav h2 { font-size: 11px; font-weight: 500; color: #8A93A6; padding: 14px 8px 2px; }
+#nav a { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px; }
+#nav a.on { background: #343B50; color: #fff; }
+#nav .btn { margin: 6px 8px; color: var(--nav-ink); border-color: #4A5269; }
+#nav summary { padding: 10px 8px 2px; font-size: 11px; color: #8A93A6; cursor: pointer; }
+#view { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 20px 40px; }
+#flash { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: 8px; font-size: 13px; max-width: calc(100% - 32px); z-index: 9; }
+
+/* ---------- 4. 공용 부품 ---------- */
+/* 할 일 한 줄 */
+.task { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 13px; cursor: pointer; }
+.task input { flex: none; translate: 0 2px; accent-color: var(--ink); }
+.task span { flex: 1; min-width: 0; }
+.task time { font-size: 12px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.task time.is-today { background: var(--today); color: var(--ink); border-radius: 3px; padding: 0 5px; font-weight: 500; }
+.task.late, .task.late time { color: var(--warn); font-weight: 500; }
+.task.done span { color: var(--sub); text-decoration: line-through; }
+/* 절차가 있는 일: 윗줄은 이름과 날짜, 아랫줄은 ‹ 이전 | 지금 | 다음 › */
+.task.flow { display: grid; gap: 3px; cursor: default; padding: 5px 0; border-top: 1px dashed var(--line); }
+.task.flow .head { display: flex; align-items: baseline; gap: 7px; }
+.flowbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 12px; font-weight: 400; }
+.flowbar .track { min-width: 0; }
+.flowbar .btn { padding: 0 5px; flex: none; border: 0; background: none; font-size: 15px; line-height: 20px; }
+.task.late .flowbar .btn { color: var(--sub); }
+
+/* 마감 타임라인 */
+.timeline { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin: 30px 14px 10px; }
+.timeline .passed { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--sub); opacity: .5; }
+.timeline .now { position: absolute; top: -24px; bottom: -6px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--warn); }
+.pin { position: absolute; bottom: 1px; transform: translateX(-50%); display: flex; gap: 1px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pin.past { opacity: .4; }
+.pin:hover, .pin:focus { opacity: 1; z-index: 2; }
+.ico { line-height: 0; }
+/* 말풍선: data-tip 글자를 아이콘 아래에 띄웁니다 */
+.pin:hover::after, .pin:focus::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%);
+  background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.6; padding: 3px 9px; border-radius: 5px; white-space: pre; z-index: 3;
+}
+.pin.tip-left::after  { left: 0; transform: none; }
+.pin.tip-right::after { left: auto; right: 0; transform: none; }
+
+/* 이름: 내용 목록 */
+.fields { display: grid; gap: 10px; margin: 8px 0; }
+.fields dt, .sizecheck dt { font-size: 12px; color: var(--sub); }
+.fields dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.swatch { display: flex; align-items: center; gap: 6px; }
+.swatch i { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); }
+
+/* 첨부 */
+.files { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.files figure { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: 4px 26px 4px 8px; font-size: 12px; }
+.files img { display: block; height: 72px; max-width: 100%; border-radius: 4px; }
+.files .tiny { position: absolute; top: 2px; right: 2px; }
+
+/* 입력 창 */
+dialog { border: 0; border-radius: 12px; padding: 0; width: min(520px, calc(100% - 24px)); max-height: calc(100% - 24px); background: var(--surface); color: var(--ink); margin: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog > header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; }
+.form, .list { display: grid; gap: 10px; padding: 8px 16px 16px; }
+.field { display: grid; gap: 3px; font-size: 12px; color: var(--sub); }
+.field input:not([type=checkbox]), .field select, .field textarea, .qty { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 14px; background: var(--surface); color: var(--ink); }
+.field input[type=color] { padding: 2px; height: 34px; }
+.field.inline { grid-template-columns: 1fr auto; align-items: center; font-size: 14px; color: var(--ink); }
+.form footer { display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: 0; background: var(--surface); padding: 10px 0 0; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px 8px; display: grid; gap: 2px; }
+legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+.pickrow { display: grid; grid-template-columns: auto 1fr 64px; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
+.pickrow small { display: block; }
+.qty { padding: 3px 6px; font-size: 13px; }
+
+/* ---------- 5. 화면별 ---------- */
+/* 캘린더 + 프로젝트 카드 */
+/* 왼쪽 위 달력, 왼쪽 아래 프로젝트, 오른쪽 체크리스트 */
+.split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); grid-template-areas: "cal goals" "cards goals"; gap: 18px; align-items: start; }
+.calendar { grid-area: cal; }
+.goals    { grid-area: goals; }
+.cards    { grid-area: cards; }
+.calendar, .card, .goals, .project > header, .settings section, .event, .item, .keyrow, .todo { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.calendar > header { display: flex; align-items: center; gap: 6px; padding: 10px 14px; }
+.calendar > header h2 { margin-right: auto; }
+.calendar .note { padding: 8px 14px; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.dow { font-size: 12px; color: var(--sub); padding: 4px 6px; }
+.cell { min-height: 92px; padding: 3px 4px; border: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: none; text-align: left; display: flex; flex-direction: column; gap: 2px; cursor: pointer; min-width: 0; }
+.cell:nth-child(7n + 1) { border-left: 0; }
+.cell.other .num { opacity: .35; }
+.cell.today { background: var(--today); }
+.cell.today .num { font-weight: 700; }
+.num { font-size: 12px; color: var(--sub); }
+/* 칩: 왼쪽 꼬리표가 프로젝트 색. 미팅·외근(solid)은 전체가 프로젝트 색 */
+.chip { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 17px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; white-space: nowrap; width: 100%; }
+.chip b { background: var(--c); color: #fff; padding: 0 4px; font-weight: 500; flex: none; }
+.chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip.solid { background: var(--c); border-color: var(--c); color: #fff; }
+.chip.done { opacity: .4; }
+.chip.late { border: 1.5px solid var(--warn); }
+
+.cards { display: grid; gap: 10px; }
+/* 프로젝트 한 줄: 손잡이 | 이름 | D-day | 타임라인 | 지금 할 일 | 담기 | 남은 일 수 */
+.card { border-left: 5px solid var(--c); }
+.card > summary { display: grid; grid-template-columns: 22px 210px 74px minmax(110px, 1fr) minmax(0, 1.2fr) 92px 78px; gap: 10px;   /* 칸 너비를 고정해 줄끼리 세로로 맞춥니다 */ align-items: center; padding: 4px 12px; cursor: pointer; list-style: none; }
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary a { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .timeline { margin: 26px 10px 8px; }
+.next { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; }
+.next b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card > summary .dday, .card > summary .btn, .held { justify-self: start; }
+.count { justify-self: end; }
+.next time, .count, .held { font-size: 12px; color: var(--sub); white-space: nowrap; }
+.next.late, .next.late time { color: var(--warn); }
+.count::after { content: " ▾"; }
+.card[open] .count::after { content: " ▴"; }
+.card .todos { display: grid; gap: 2px; padding: 2px 14px 10px 44px; border-top: 1px solid var(--line); }
+.card .todos summary { font-size: 12px; color: var(--sub); cursor: pointer; margin-top: 4px; }
+
+/* 체크리스트 */
+.goals { padding: 12px 14px; display: grid; gap: 4px; position: sticky; top: 0; }
+.goals > header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.goals > header h2 { margin-right: auto; }
+.goals h3 { font-size: 12px; color: var(--sub); margin-top: 10px; }
+.goals .empty { padding: 2px 0 4px; }
+.goal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.goal input { width: 16px; height: 16px; accent-color: var(--ink); }
+.goals h4 { margin-top: 8px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.goals h4 .dday { font-size: 11px; padding: 0 6px; }   /* 프로젝트 이름: 한 번만 */
+.waitbox { margin-top: 8px; border-top: 1px solid var(--line); }
+.waitbox > summary { font-size: 12px; font-weight: 700; color: var(--sub); padding: 6px 0 0; cursor: pointer; }
+.goal .what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }   /* 이름 옆에 지금 단계 */
+.goal.done .what { color: var(--sub); text-decoration: line-through; }
+.until { border: 0; border-radius: 6px; padding: 2px 9px; background: var(--soft); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.until.late { background: none; color: var(--warn); outline: 1px solid var(--warn); }
+.goal.done .until { font-weight: 400; color: var(--sub); }
+
+/* 프로젝트 */
+.project { max-width: 980px; }
+.project > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border-left: 6px solid var(--c); }
+.project > header h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.project > header p { font-size: 13px; color: var(--sub); }
+.project > .timeline { margin: 36px 20px 30px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs .btn { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--sub); padding: 6px 10px; font-size: 14px; }
+.tabs .btn.on { color: var(--ink); font-weight: 700; border-color: var(--c); }
+
+.item { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 9px 12px; margin-bottom: 6px; }
+.item .pick { width: 16px; height: 16px; accent-color: var(--ink); }
+/* 구분·발주처 꼬리표: 실사는 노랑, 지류는 파랑, PPT는 주황, 기타는 회색 */
+.badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.badge { font-size: 12px; font-weight: 500; border-radius: 4px; padding: 1px 8px; white-space: nowrap; background: var(--soft); border: 1px solid var(--line); }
+.badge.kind0 { background: #F2B632; border-color: #F2B632; color: #3A2A00; }
+.badge.kind1 { background: #2F6FD0; border-color: #2F6FD0; color: #fff; }
+.badge.kind2 { background: #D2552B; border-color: #D2552B; color: #fff; }   /* PPT */
+.badge.none  { border: 1px dashed var(--warn); color: var(--warn); background: none; }
+.keyrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 12px; border-left: 4px solid #F2B632; }
+.keyrow .name b { display: flex; align-items: center; gap: 4px; }
+.keyrow .dates { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.waiting .track { opacity: .55; }   /* 키 디자인 확정 전: 제작물 단계는 흐리게 (누를 수는 있음) */
+.item .name, .keyrow .name { border: 0; background: none; text-align: left; padding: 0; cursor: pointer; display: grid; gap: 1px; }
+.item .name .spec { color: var(--ink); white-space: pre-wrap; }   /* 사양 메모는 본문 색으로 또렷하게 */
+.item .name small { overflow-wrap: anywhere; }
+.item .name em { font-style: normal; font-size: 11px; color: var(--warn); }
+.grip { border: 0; background: none; color: var(--sub); font-size: 16px; letter-spacing: -4px; padding: 6px 8px 6px 2px; cursor: grab; touch-action: none; }
+.dragging { opacity: .45; }
+.dragging .grip { cursor: grabbing; }
+.card.drop-before { box-shadow: 0 -4px 0 var(--ink); }
+.card.drop-after  { box-shadow: 0 4px 0 var(--ink); }
+.item.drop-before { box-shadow: 0 -3px 0 var(--c); }   /* 놓일 자리 표시선 */
+.item.drop-after  { box-shadow: 0 3px 0 var(--c); }
+.item .dates { grid-column: 3 / -1; font-variant-numeric: tabular-nums; }
+/* 단계 줄: 바탕색 없이 점과 글자만. 끝낸 단계 = 채운 점, 남은 단계 = 빈 점, 지금 단계 = 단계 색(--s) 아이콘과 굵은 글자 */
+.track { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.stp { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 5px; border: 0; border-radius: 4px; background: none; color: var(--sub); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.stp:hover { background: var(--soft); }
+.stp .li, .alldone .li { line-height: 0; }
+.pt { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--sub); opacity: .55; }
+.stp.done .pt { background: var(--sub); opacity: 1; }
+.stp.now { color: var(--s); font-weight: 700; }
+.track:not(.compact) .stp + .stp::before { content: ""; width: 10px; height: 1px; background: var(--line); margin-right: 3px; }   /* 단계 사이 가는 선 */
+.track .btn { border: 0; background: none; color: var(--sub); padding: 0 5px; }   /* ↺ 수정 */
+.track .btn:hover { background: var(--soft); }
+.alldone { display: inline-flex; align-items: center; gap: 3px; color: var(--ok); font-size: 12px; margin-left: 6px; }
+/* 좁은 자리(캘린더 카드): 지금 단계만 이름을 보여 주고 나머지는 점만 */
+.track.compact .stp { padding: 0 3px; }
+.track.compact .stp.now { margin: 0 4px; }
+.track.compact .stp:not(.now) .lb { display: none; }
+.todo { display: flex; align-items: center; gap: 8px; padding: 5px 12px; margin-bottom: 6px; }
+.todo .task { flex: 1; }
+
+.event { padding: 12px 14px; margin-bottom: 10px; display: grid; gap: 4px; }
+.event > header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.event > header strong { margin-right: auto; }
+.event .tag { background: var(--c); color: #fff; font-size: 12px; border-radius: 4px; padding: 0 7px; }
+.event .btn.ghost { justify-self: start; }
+.sizecheck { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sizecheck dt, .sizecheck .warn { flex-basis: 100%; }
+
+/* 설정 */
+.settings { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.settings section { padding: 0 14px 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 7px 2px; cursor: pointer; }
+.row:hover, .item .name:hover b, .card > summary a:hover { text-decoration: underline; }
+
+/* 데스크톱 위젯 창: 메뉴 없이 체크리스트만 창에 꽉 채웁니다. 제목 줄을 잡고 창을 끌 수 있습니다. */
+body.widget #nav { display: none; }
+body.widget #view { padding: 0; background: var(--surface); }
+body.widget .goals { border: 0; border-radius: 0; position: static; min-height: 100%; align-content: start; }
+body.widget .goals > header { app-region: drag; -webkit-app-region: drag; }
+body.widget .goals > header .btn { app-region: no-drag; -webkit-app-region: no-drag; }
+
+/* ---------- 6. 좁은 화면(휴대폰) ---------- */
+@media (max-width: 1100px) {
+  .split, .settings { grid-template-columns: minmax(0, 1fr); }
+  .split { grid-template-areas: "cal" "goals" "cards"; }
+  .goals { position: static; }
+}
+@media (max-width: 720px) {
+  body { flex-direction: column; }
+  /* 메뉴는 위쪽 가로 줄로 바뀌고 옆으로 밉니다 */
+  #nav { width: auto; flex-direction: row; align-items: center; overflow-x: auto; padding: 8px 12px; gap: 2px; white-space: nowrap; }
+  #nav h1 { padding: 0 10px 0 0; }
+  #nav h2, #nav details { display: none; }
+  #nav .btn { margin: 0 4px; }
+  #view { padding: 12px 12px 40px; }
+  .cell { min-height: 58px; padding: 2px; }
+  .chip span { display: none; }            /* 칩은 꼬리표만 남깁니다. 날짜를 누르면 내용이 열립니다 */
+  .chip b { flex: 1; text-align: center; padding: 0; }
+  .item { grid-template-columns: auto auto minmax(0, 1fr); }
+  .card > summary { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .card > summary .timeline, .card > summary .next { grid-column: 1 / -1; }
+  .card .todos { padding-left: 14px; }
+  .item .badges, .item .track { grid-column: 3; }
+}
+@media (prefers-reduced-motion: no-preference) { .btn, .stp { transition: background .12s; } }
+.card .grip { padding: 4px 6px 4px 0; }

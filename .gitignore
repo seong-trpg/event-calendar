@@ -1,0 +1,5 @@
+# 기입한 데이터는 이 컴퓨터에만 둡니다 (프로젝트·거래처 정보가 들어 있음)
+data/
+calendar-backup*.json
+
+.claude/

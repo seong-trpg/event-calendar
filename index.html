@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>행사 일정 캘린더</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <!-- 데스크톱 앱으로 설치했을 때 쓰는 권한: overlay = 항상 위에 뜨는 창 -->
+  <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay"]}</script>
+</head>
+<body>
+  <!-- 화면은 전부 app.js가 그립니다. 여기에는 그릴 자리만 둡니다. -->
+  <nav id="nav"></nav>            <!-- 메뉴와 프로젝트 목록 -->
+  <main id="view"></main>         <!-- 캘린더 / 프로젝트 / 설정 화면 -->
+  <dialog id="dlg"></dialog>      <!-- 입력 창 하나를 모든 양식이 함께 씁니다 -->
+  <p id="flash" role="status" hidden></p>  <!-- 짧은 알림 -->
+  <!-- Claude 밖에서 쓰는 임시 저장소: 옮겨 온 데이터(seed.js)를 이 브라우저에 담아 둡니다 -->
+  <!-- data/ 폴더는 깃에 올리지 않습니다. 올려 둔 사이트에는 seed.js가 없으므로 빈 채로 시작하고, 설정의 "가져오기"로 넣습니다 -->
+  <script src="data/seed.js" onerror="this.remove()"></script>
+  <script src="local-db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
