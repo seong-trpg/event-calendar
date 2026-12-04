@@ -265,6 +265,10 @@ legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
 .row:hover, .item .name:hover b, .card > summary a:hover { text-decoration: underline; }
 
 /* 데스크톱 위젯 창: 메뉴 없이 체크리스트만 창에 꽉 채웁니다. 제목 줄을 잡고 창을 끌 수 있습니다. */
+/* 작은 창(항상 위에 뜨는 체크리스트 창): 창 전체가 체크리스트 */
+body.pip { display: block; background: var(--surface); overflow-y: auto; }
+body.pip .goals { border: 0; border-radius: 0; position: static; }
+body.pip .until { cursor: default; }
 body.widget #nav { display: none; }
 body.widget #view { padding: 0; background: var(--surface); }
 body.widget .goals { border: 0; border-radius: 0; position: static; min-height: 100%; align-content: start; }

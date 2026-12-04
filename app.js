@@ -676,7 +676,8 @@ function calendarView() {
 
 // 체크리스트: 위에는 오늘(오늘 마감 + 오늘 하려고 올린 일), 아래에는 나머지 전체. 프로젝트의 일을 배정하거나 직접 적어 넣습니다.
 //   tasks: 진행 중인 프로젝트의 모든 할 일. 배정한 항목은 ref로 그 할 일을 가리킵니다.
-function checklistPanel(tasks) {
+//   mini: 작은 창에 그릴 때. 입력 양식을 여는 버튼을 뺍니다. (양식은 사이트 화면에만 있습니다)
+function checklistPanel(tasks, mini = false) {
   const list = state.config.checklist;
   const { views, today: todayRows, proof, rest, dueToday, pinned, save } = checklistViews(tasks);
 
@@ -694,7 +695,7 @@ function checklistPanel(tasks) {
     h('input', { type: 'checkbox', checked: v.done, disabled: v.gone, onchange: v.check, 'aria-label': v.text + ' 끝냄' }),
     h('span', { class: 'what' }, v.name, v.task?.flow && !v.done && stepTrack(v.task.flow, true)),
     pin(v),
-    h('button', { type: 'button', class: 'until' + (v.late ? ' late' : ''), 'data-until': v.target, title: '마감 ' + v.target.replace('T', ' '), onclick: () => editGoal(v) }, untilText(v.target)),
+    h('button', { type: 'button', class: 'until' + (v.late ? ' late' : ''), 'data-until': v.target, title: '마감 ' + v.target.replace('T', ' '), onclick: !mini && (() => editGoal(v)) }, untilText(v.target)),
     button('×', () => { drop(list, v.entry); save(); }, 'tiny'));
   // 프로젝트 이름(옆에 D-day)을 한 번만 달고 그 아래에 그 프로젝트의 일을 늘어놓습니다. 직접 적은 일은 "기타"로 묶습니다.
   const grouped = rows => byProject(rows).map(([project, group]) => [
@@ -710,16 +711,17 @@ function checklistPanel(tasks) {
   return h('aside', { class: 'goals' },
     h('header', {}, h('h2', {}, '체크리스트'),
       finished.length > 0 && button('끝낸 것 지우기', () => { finished.forEach(v => drop(list, v.entry)); save(); }),
-      state.canInstall && button('모니터에 고정', () => desktop.install.request().catch(() => {})),
-      state.widget && !state.onTop && button('항상 위에 고정', () => pinWindow()),
-      !state.widget && document.pictureInPictureEnabled && button(pip.open ? '작은 창 닫기' : '작은 창', togglePip),
-      button('직접 추가', addFree), button('남은 일 배정', () => openAssign(tasks), 'primary')),
+      !mini && [
+        state.canInstall && button('모니터에 고정', () => desktop.install.request().catch(() => {})),
+        state.widget && !state.onTop && button('항상 위에 고정', () => pinWindow()),
+        !state.widget && 'documentPictureInPicture' in window && button(pip.win ? '작은 창 닫기' : '작은 창', togglePip),
+        button('직접 추가', addFree), button('남은 일 배정', () => openAssign(tasks), 'primary')]),
     part('오늘', todayRows),                         // 오늘 마감인 일 + 오늘 하려고 올린 일
     fold('proof', '시안 체크부터', proof),
     fold('rest', '전체', rest));
 }
 
-// 체크리스트 항목을 그릴 모양으로 풀고 세 구역으로 나눕니다. 사이트 화면과 작은 고정 창이 함께 씁니다.
+// 체크리스트 항목을 그릴 모양으로 풀고 세 구역으로 나눕니다.
 //   한 항목: { entry, task, name 이름, step 지금 단계, done, late 마감 지남, target 마감, check() }
 //   구역: today(오늘 마감 + 오늘 하려고 올린 일), proof(그중 시안 체크부터), rest(나머지 전체)
 function checklistViews(tasks) {
@@ -753,87 +755,39 @@ function byProject(rows) {
   for (const v of rows) { const project = v.task?.project || null; groups.set(project, [...(groups.get(project) || []), v]); }
   return [...groups];
 }
-// 묶음을 접거나 폅니다. 이 기기에 기억하고, 작은 고정 창에도 반영합니다.
+// 묶음을 접거나 폅니다. 이 기기에 기억하고, 사이트 화면과 작은 창 양쪽에 반영합니다.
+// (펼쳐진 채 그려진 묶음도 toggle 신호를 내므로, 실제로 바뀌었을 때만 다시 그립니다)
 function setFold(key, folded) {
+  if (state.folded.has(key) === folded) return;
   folded ? state.folded.add(key) : state.folded.delete(key);
-  remember('folded', [...state.folded]); drawPip();
+  remember('folded', [...state.folded]); render();
 }
 
-/* 작은 고정 창: 크롬의 "PIP(화면 속 화면)" 창에 체크리스트를 띄웁니다. 이 창은 다른 창 위에 늘 떠 있습니다.
-   웹 페이지를 그대로 띄울 수는 없어서, 체크리스트를 캔버스에 그림으로 그리고 그 그림을 영상처럼 내보냅니다.
-   그래서 작은 창 안에서는 누를 수 없고(보기 전용), 창의 ⏮ ⏭ 버튼으로 두 묶음을 접고 폅니다. */
-const pip = { open: false, canvas: document.createElement('canvas'), video: Object.assign(document.createElement('video'), { muted: true, playsInline: true }) };
+/* 작은 창: 다른 창 위에 늘 떠 있는 작은 창(크롬·엣지의 Document Picture-in-Picture)에 체크리스트를 띄웁니다.
+   사이트 화면과 같은 체크리스트를 그대로 그리므로 창 안에서 체크하고, 단계를 넘기고, 묶음을 접고 펼 수 있습니다.
+   입력 양식은 사이트 화면에만 있어서, 양식을 여는 버튼(추가·배정·마감 시각)은 작은 창에서 뺍니다. */
+const pip = { win: null };
 
 async function togglePip() {
-  if (pip.open) return document.exitPictureInPicture().catch(() => {});
+  if (pip.win) return pip.win.close();
   try {
-    drawPip(true);
-    pip.video.srcObject = pip.canvas.captureStream();
-    await pip.video.play();
-    await pip.video.requestPictureInPicture();
-    pip.open = true;
-    // 작은 창의 ⏮ = "시안 체크부터" 접기/펴기, ⏭ = "전체" 접기/펴기
-    navigator.mediaSession?.setActionHandler('previoustrack', () => setFold('proof', !state.folded.has('proof')));
-    navigator.mediaSession?.setActionHandler('nexttrack', () => setFold('rest', !state.folded.has('rest')));
-    pip.video.addEventListener('leavepictureinpicture', () => {
-      pip.open = false; pip.video.srcObject?.getTracks().forEach(track => track.stop()); pip.video.srcObject = null; render();
-    }, { once: true });
-    drawPip(); setTimeout(drawPip, 400);                    // 영상이 시작된 뒤에 한 번 더 그려야 첫 화면이 나옵니다
+    const win = await documentPictureInPicture.requestWindow({ width: 380, height: 520 });
+    // 새 창은 빈 문서라서 글꼴과 스타일, 밝기 설정을 옮겨 줍니다.
+    document.querySelectorAll('link[rel=stylesheet]').forEach(link => win.document.head.append(h('link', { rel: 'stylesheet', href: link.href })));
+    win.document.title = '체크리스트';
+    win.document.documentElement.lang = 'ko';
+    if (document.documentElement.dataset.theme) win.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
+    win.document.body.className = 'pip';
+    win.addEventListener('pagehide', () => { pip.win = null; render(); });
+    pip.win = win;
   } catch (e) { flash(`작은 창을 띄우지 못했습니다 (${e.name})`); }
   render();
 }
 
-// 체크리스트를 캔버스에 그립니다. 내용이 바뀔 때마다(render), 그리고 30초마다 다시 그립니다.
-function drawPip(force = false) {
-  if (!pip.open && !force) return;
-  const W = 400, PAD = 14, LINE = 26, SCALE = 2;
-  const css = getComputedStyle(document.documentElement), color = name => css.getPropertyValue(name).trim();
-  const font = (weight, size) => `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
-  const { today: todayRows, proof, rest } = checklistViews(sortedProjects().filter(p => !p.archived).flatMap(tasksOf));
-  // 1) 그릴 줄을 순서대로 모읍니다: 구역 제목 / 프로젝트 이름 / 할 일
-  const lines = [];
-  const section = (title, rows, key) => {
-    const folded = key && state.folded.has(key);
-    if (key && !rows.length) return;
-    lines.push({ kind: 'title', text: `${key ? (folded ? '▸ ' : '▾ ') : ''}${title} ${rows.length}` });
-    if (!folded) for (const [project, group] of byProject(rows)) {
-      lines.push({ kind: 'project', text: project ? project.name : '기타', tag: project && dday(project.date), color: project?.color });
-      group.forEach(v => lines.push({ kind: 'row', v }));
-    }
-  };
-  section('오늘', todayRows); section('시안 체크부터', proof, 'proof'); section('전체', rest, 'rest');
-  // 2) 줄 수에 맞춰 캔버스 크기를 정하고 그립니다
-  const canvas = pip.canvas, g = canvas.getContext('2d');
-  canvas.width = W * SCALE; canvas.height = Math.max(160, lines.length * LINE + PAD * 2) * SCALE;
-  g.scale(SCALE, SCALE); g.textBaseline = 'middle';
-  g.fillStyle = color('--surface'); g.fillRect(0, 0, W, canvas.height);
-  const fit = (text, max) => { let t = text; while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + '…'; return t; };   // 넘치면 말줄임
-  lines.forEach((line, i) => {
-    const y = PAD + i * LINE + LINE / 2;
-    if (line.kind === 'title') {
-      g.fillStyle = color('--line'); g.fillRect(PAD, y - LINE / 2 + 2, W - PAD * 2, 1);
-      g.font = font(700, 12); g.fillStyle = color('--sub'); g.fillText(line.text, PAD, y + 2);
-    } else if (line.kind === 'project') {
-      g.font = font(700, 12); g.fillStyle = line.color || color('--sub');
-      const name = fit(line.text, W - PAD * 2 - 60); g.fillText(name, PAD, y + 2);
-      if (line.tag) {                                       // D-day 꼬리표
-        const x = PAD + g.measureText(name).width + 6; g.font = font(700, 10);
-        const w = g.measureText(line.tag).width + 10;
-        g.beginPath(); g.roundRect(x, y - 6, w, 15, 3); g.fill();
-        g.fillStyle = '#fff'; g.fillText(line.tag, x + 5, y + 2);
-      }
-    } else {
-      const v = line.v, until = untilText(v.target);
-      g.strokeStyle = color('--sub'); g.lineWidth = 1.2; g.strokeRect(PAD + 1, y - 6, 12, 12);          // 체크박스
-      if (v.done) { g.beginPath(); g.moveTo(PAD + 3, y); g.lineTo(PAD + 6, y + 3); g.lineTo(PAD + 11, y - 4); g.stroke(); }
-      g.font = font(700, 12); g.textAlign = 'right';                                                    // 남은 시간 (오른쪽)
-      g.fillStyle = v.done ? color('--sub') : v.late ? color('--warn') : color('--ink'); g.fillText(until, W - PAD, y);
-      const room = W - PAD * 2 - 22 - g.measureText(until).width - 10;
-      g.textAlign = 'left'; g.font = font(500, 13); g.fillStyle = v.done ? color('--sub') : color('--ink');
-      const name = fit(v.name, room - (v.step ? 70 : 0)); g.fillText(name, PAD + 22, y);                // 이름
-      if (v.step) { g.font = font(700, 12); g.fillStyle = LOOK[v.step].color; g.fillText(v.step, PAD + 22 + g.measureText(name).width + 14, y); }   // 지금 단계
-    }
-  });
+// 작은 창을 다시 그립니다. 내용이 바뀔 때마다(render), 그리고 남은 시간이 흐르도록 30초마다.
+function drawPip() {
+  if (!pip.win) return;
+  pip.win.document.body.replaceChildren(checklistPanel(sortedProjects().filter(p => !p.archived).flatMap(tasksOf), true));
 }
 
 // 배정 창: 남은 일을 프로젝트별로 보여 주고, 고른 것을 체크리스트에 담습니다. 마감일은 각 일의 마감일, 시각만 여기서 정합니다.
@@ -1148,7 +1102,7 @@ async function restoreData(event) {
 function render() {
   const hash = location.hash.slice(1) || 'calendar';
   const project = state.projects.find(p => 'p-' + p.id === hash);
-  drawPip();                                                // 작은 고정 창이 떠 있으면 함께 갱신
+  drawPip();                                                // 작은 창이 떠 있으면 함께 갱신
   // 데스크톱 앱 창(위젯)에서는 메뉴 없이 체크리스트만 보여 줍니다.
   document.body.classList.toggle('widget', state.widget);
   if (state.widget) return $('view').replaceChildren(
