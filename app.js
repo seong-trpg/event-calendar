@@ -156,7 +156,7 @@ const FORMS = {
     { key: 'due',  label: '확정 마감일 (비우면 자동)', type: 'date' },
     { key: 'note', label: '메모', type: 'textarea' },
   ],
-  goal: [   // 배정한 일: 날짜는 그 일의 마감일을 따르고 시각만 정합니다
+  goal: [   // 프로젝트의 일: 날짜는 그 일의 마감일을 따르고 시각만 정합니다
     { key: 'time', label: '마감 시각', type: 'time', required: true },
   ],
   free: [   // 프로젝트와 상관없이 직접 적는 일
@@ -262,7 +262,9 @@ function untilText(target) {
 // 체크리스트에 담긴 제작물·키 디자인은 단계가 아니라 그 일 전체를 따라갑니다.
 // 단계 번호를 떼어 같은 일인지 가립니다. (미팅·외근·기타 할 일은 단계가 없어 그대로)
 const flowKey = ref => /:(event|todo):/.test(ref) ? ref : ref.replace(/:\d+$/, ':flow');
-const END_OF_DAY = '18:00';   // 배정한 일의 기본 마감 시각
+const END_OF_DAY = '18:00';   // 체크리스트의 기본 마감 시각
+// 체크리스트에 적는 프로젝트 이름: 앞의 연도를 빼고 앞 두 어절만
+const shortName = name => name.replace(/^\d{4}년?\s*/, '').split(/\s+/).slice(0, 2).join(' ');
 const isPast = target => new Date(target) < Date.now();
 // 직접 적는 일의 기본 마감: 오늘 18시 (18시가 지났으면 내일 18시)
 const defaultTarget = () => { const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); return iso(d) + 'T18:00'; };
@@ -286,9 +288,9 @@ function flash(message) {
 /* ---------- 3. 저장소 ---------------------------------------------------- */
 
 // 설정이 비어 있을 때의 뼈대. (실제 품목과 발주처는 저장소에 들어 있습니다)
-// checklist: 캘린더 화면의 체크리스트. 항목은 두 가지입니다.
-//   배정한 일    { id, ref, time }            마감 = 그 일의 마감일 + time (일의 마감일이 바뀌면 따라 바뀝니다)
-//   직접 적은 일 { id, text, target, done }   마감 = target
+// checklist: 체크리스트에 따로 적어 둔 것. 프로젝트의 일은 저절로 올라오므로 여기에는 두 가지만 있습니다.
+//   프로젝트의 일에 정해 둔 것 { id, ref, time, today }      마감 = 그 일의 마감일 + time, today = 오늘로 올린 날짜
+//   직접 적은 일               { id, text, target, done }   마감 = target
 const EMPTY_CONFIG  = { vendors: [], products: [], checklist: [], defaults: { keyLead: 3, confirm: 2, make: 2, ship: 1, buffer: 1, holidays: '' } };
 const EMPTY_PROJECT = { name: '', date: '', color: COLORS[0], key: EMPTY_KEY, items: [], events: [], todos: [], files: [], guide: {} };
 
@@ -303,6 +305,7 @@ const state = {
   tab: 'status',                // 프로젝트 화면의 탭
   picked: new Set(),            // 일괄 수정하려고 고른 제작물 id
   opened: new Set(),            // 캘린더 화면에서 펼쳐 둔 프로젝트 id
+  kept: new Set(),              // 체크리스트에서 방금 끝낸 일(flowKey). 새로 고치기 전까지 줄을 그어 남겨 둡니다
   folded: new Set(recall('folded') || []),   // 체크리스트에서 접어 둔 묶음 이름 ('proof', 'rest'). 이 기기에 기억합니다
   widget: false,                // 데스크톱 앱 창(체크리스트만 보이는 위젯)인지
   onTop: false,                 // 위젯 창이 항상 위에 고정됐는지
@@ -427,7 +430,7 @@ function tasksOf(project) {
   const events = project.events.map(ev => ({
     ref: `${project.id}:event:${ev.id}`,
     project, date: ev.date, text: EVENTS[ev.type].name + (ev.place ? ` · ${ev.place}` : ''), short: project.name,
-    tag: EVENTS[ev.type].tag, kind: ev.type, solid: true, done: !!ev.done, now: true, end: true,
+    tag: EVENTS[ev.type].tag, kind: ev.type, time: ev.time, solid: true, done: !!ev.done, now: true, end: true,
     toggle() { ev.done = !ev.done; save(); },
   }));
   const todos = project.todos.map(td => ({
@@ -476,14 +479,6 @@ function stepTrack({ names, at, go, redo }, compact = false) {
     }, i === at ? lineIcon(LOOK[name].icon) : h('i', { class: 'pt' }), h('span', { class: 'lb' }, name))),
     LOOP.includes(names[at]) && button('↺ 수정', redo, 'tiny'),
     at >= names.length && h('b', { class: 'alldone' }, lineIcon('check'), '완료'));
-}
-
-// 체크리스트에 담기 버튼. 이미 담긴 일은 "담김"으로만 보여 줍니다. (마감 시각은 기본값으로 들어가고 체크리스트에서 바꿉니다)
-function goalButton(task) {
-  const list = state.config.checklist;
-  if (task.done) return null;
-  if (list.some(entry => entry.ref && flowKey(entry.ref) === flowKey(task.ref))) return h('small', { class: 'held' }, '담김');
-  return button('+ 체크리스트', e => { e.preventDefault(); list.push({ id: newId(), ref: task.ref, time: END_OF_DAY }); commitConfig(); render(); }, 'tiny');
 }
 
 // 할 일 한 줄. 미팅·외근·기타 할 일은 체크박스, 절차가 있는 일은 "‹ 단계 줄 ›"로 보여 줍니다.
@@ -674,51 +669,53 @@ function calendarView() {
       active.length ? active.map(p => projectCard(p, reorder)) : h('p', { class: 'empty' }, '진행 중인 프로젝트 없음')));
 }
 
-// 체크리스트: 위에는 오늘(오늘 마감 + 오늘 하려고 올린 일), 아래에는 나머지 전체. 프로젝트의 일을 배정하거나 직접 적어 넣습니다.
-//   tasks: 진행 중인 프로젝트의 모든 할 일. 배정한 항목은 ref로 그 할 일을 가리킵니다.
+// 체크리스트: 진행 중인 프로젝트의 모든 일이 저절로 올라오고, 프로젝트와 상관없는 일은 직접 적어 넣습니다.
+// 세 구역으로 나눕니다: 오늘 / 시안 체크부터(발주한 뒤 기다리는 일) / 그 외.
+//   tasks: 진행 중인 프로젝트의 모든 할 일
 //   mini: 작은 창에 그릴 때. 메모장처럼 한 줄에 하나씩 촘촘하게 그립니다(miniGroup).
-//         (입력 양식은 사이트 화면에만 있어서, 추가·배정·마감 고치기·빼기는 사이트 화면에서 합니다)
+//         (입력 양식은 사이트 화면에만 있어서, 추가·마감 고치기·오늘로 올리기는 사이트 화면에서 합니다)
 function checklistPanel(tasks, mini = false) {
   const list = state.config.checklist;
-  const { views, today: todayRows, proof, rest, dueToday, pinned, save } = checklistViews(tasks);
+  const { views, today: todayRows, proof, rest, movable, pinned, hold, save } = checklistViews(tasks);
 
-  const editGoal = v => v.entry.ref
+  const editGoal = v => v.task
     ? openForm({ title: `마감 ${short(v.target.slice(0, 10))}`, fields: FORMS.goal, value: { time: v.target.slice(11) },
-        onSave: values => { Object.assign(v.entry, values); delete v.entry.target; save(); } })
+        onSave: values => { Object.assign(v.entry, values); delete v.entry.target; hold(v.entry); } })
     : openForm({ title: '할 일', fields: FORMS.free, value: v.entry, onSave: values => { Object.assign(v.entry, values); save(); } });
   const addFree = () => openForm({ title: '할 일 추가', fields: FORMS.free, value: { target: defaultTarget() },
     onSave: values => { list.push({ id: newId(), ...values, done: false }); save(); } });
 
-  // 오늘 하기 버튼: 마감이 남은 일을 오늘 구역으로 올리거나 다시 내립니다. 올린 날짜를 적어 두므로 다음 날이면 저절로 풀립니다.
-  const pin = v => dueToday(v) ? h('i') : button(pinned(v) ? '↓ 내리기' : '↑ 오늘', () => { v.entry.today = pinned(v) ? '' : today(); save(); }, 'tiny');
-  // 한 줄: 체크박스 | 이름 + 지금 단계(옆으로 나란히) | 오늘 하기 | 남은 시간 | 빼기
+  // 오늘 하기 버튼: "그 외"에 있는 일을 오늘 구역으로 올리거나 다시 내립니다. 올린 날짜를 적어 두므로 다음 날이면 저절로 풀립니다.
+  const pin = v => !movable(v) ? h('i') : button(pinned(v) ? '↓ 내리기' : '↑ 오늘', () => { v.entry.today = pinned(v) ? '' : today(); hold(v.entry); }, 'tiny');
+  // 한 줄: 체크박스 | 이름 + 지금 단계(옆으로 나란히) | 오늘 하기 | 남은 시간 | 빼기(직접 적은 일만)
   const row = v => h('div', { class: 'goal' + (v.done ? ' done' : '') },
-    h('input', { type: 'checkbox', checked: v.done, disabled: v.gone, onchange: v.check, 'aria-label': v.text + ' 끝냄' }),
+    h('input', { type: 'checkbox', checked: v.done, onchange: v.check, 'aria-label': v.text + ' 끝냄' }),
     h('span', { class: 'what' }, v.name, v.task?.flow && !v.done && stepTrack(v.task.flow, true)),
     pin(v),
     h('button', { type: 'button', class: 'until' + (v.late ? ' late' : ''), 'data-until': v.target, title: '마감 ' + v.target.replace('T', ' '), onclick: () => editGoal(v) }, untilText(v.target)),
-    button('×', () => { drop(list, v.entry); save(); }, 'tiny'));
+    v.task ? h('i') : button('×', () => { drop(list, v.entry); save(); }, 'tiny'));
   // 프로젝트 이름(옆에 D-day)을 한 번만 달고 그 아래에 그 프로젝트의 일을 늘어놓습니다. 직접 적은 일은 "기타"로 묶습니다.
   const fullGroup = ([project, group]) => [
-    h('h4', { style: project && { color: project.color } }, project ? [project.name, h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))] : '기타'),
+    h('h4', { style: project && { color: project.color }, title: project?.name }, project ? [shortName(project.name), h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))] : '기타'),
     group.map(row)];
   // 작은 창의 한 프로젝트: 줄을 아끼려고 겹치는 것을 합칩니다.
   //   - 그 프로젝트의 일들이 똑같이 가진 것(지금 단계, 남은 시간)은 프로젝트 줄에 한 번만 적고, 다른 것만 각 줄에 적습니다
   //   - 일이 하나뿐이면 프로젝트 줄을 따로 두지 않고 그 한 줄 앞에 프로젝트 이름을 붙입니다
-  //   - 프로젝트 이름 앞의 연도는 뺍니다
+  //   - 줄 끝의 ‹ 는 한 단계 뒤로 (체크는 한 단계 앞으로)
   const left = v => untilText(v.target).replace(' 남음', '');
   const meta = (step, until, late) => h('span', { class: 'meta' }, step && h('b', { style: { color: LOOK[step].color } }, step), until && h('span', { class: late ? 'late' : '' }, until));
   const miniGroup = ([project, group]) => {
-    const solo = group.length === 1, name = project ? project.name.replace(/^\d{4}년?\s*/, '') : '기타';
+    const solo = group.length === 1, name = project ? shortName(project.name) : '기타';
     const shared = pick => !solo && group.every(v => pick(v) === pick(group[0])) ? pick(group[0]) : null;   // null = 줄마다 다름
     const step = shared(v => v.step || ''), until = shared(left);
     return [
-      !solo && h('h4', { style: project && { color: project.color } },
+      !solo && h('h4', { style: project && { color: project.color }, title: project?.name },
         h('span', { class: 'nm' }, name), project && h('small', {}, dday(project.date)), meta(step, until, group[0].late)),
       group.map(v => h('label', { class: 'goal' + (v.done ? ' done' : '') },
-        h('input', { type: 'checkbox', checked: v.done, disabled: v.gone, onchange: v.check }),
+        h('input', { type: 'checkbox', checked: v.done, onchange: v.check }),
         h('span', { class: 'what' }, solo && project && h('b', { class: 'pj', style: { color: project.color } }, name), h('span', { class: 'nm' }, v.name)),
-        meta(step == null && v.step, until == null && left(v), v.late)))];
+        meta(step == null && v.step, until == null && left(v), v.late),
+        v.back ? h('button', { type: 'button', class: 'back', title: '이전 단계로', onclick: e => { e.preventDefault(); v.back(); } }, '‹') : h('i', { class: 'back' })))];
   };
   const grouped = rows => byProject(rows).map(mini ? miniGroup : fullGroup);
   const part = (title, rows) => [!mini && h('h3', {}, `${title} ${rows.length}`), rows.length ? grouped(rows) : h('p', { class: 'empty' }, mini ? '오늘 할 일 없음' : '없음')];
@@ -730,43 +727,52 @@ function checklistPanel(tasks, mini = false) {
   const finished = views.filter(v => v.done);
   return h('aside', { class: 'goals' },
     !mini && h('header', {}, h('h2', {}, '체크리스트'),
-      finished.length > 0 && button('끝낸 것 지우기', () => { finished.forEach(v => drop(list, v.entry)); save(); }),
+      // 끝낸 것 지우기: 직접 적은 일은 지우고, 프로젝트의 일은 목록에서 내립니다(프로젝트에는 끝낸 일로 남습니다)
+      finished.length > 0 && button('끝낸 것 지우기', () => { finished.forEach(v => v.task || drop(list, v.entry)); state.kept.clear(); save(); }),
       state.canInstall && button('모니터에 고정', () => desktop.install.request().catch(() => {})),
       state.widget && !state.onTop && button('항상 위에 고정', () => pinWindow()),
       !state.widget && 'documentPictureInPicture' in window && button(pip.win ? '작은 창 닫기' : '작은 창', togglePip),
-      button('직접 추가', addFree), button('남은 일 배정', () => openAssign(tasks), 'primary')),
-    part('오늘', todayRows),                         // 오늘 마감인 일 + 오늘 하려고 올린 일
+      button('직접 추가', addFree, 'primary')),
+    part('오늘', todayRows),                         // 오늘 마감이거나 마감이 지난 일 + 오늘 하려고 올린 일
     fold('proof', '시안 체크부터', proof),
-    fold('rest', '전체', rest));
+    fold('rest', '그 외', rest));
 }
 
-// 체크리스트 항목을 그릴 모양으로 풀고 세 구역으로 나눕니다.
-//   한 항목: { entry, task, name 이름, step 지금 단계, done, late 마감 지남, target 마감, check() }
-//   구역: today(오늘 마감 + 오늘 하려고 올린 일), proof(그중 시안 체크부터), rest(나머지 전체)
+// 체크리스트에 올릴 줄을 만들고 세 구역으로 나눕니다.
+//   한 줄: { entry, task(직접 적은 일은 없음), name 이름, step 지금 단계, done, late 마감 지남, target 마감, check(), back() 한 단계 뒤로 }
+//   구역: today(오늘 마감·마감 지남 + 오늘 하려고 올린 일), proof(시안 체크 단계이거나 그 뒤인 일), rest(그 외)
+// 프로젝트의 일은 모두 저절로 올라옵니다. 제작물·키 디자인은 지금 단계 한 줄만 올라오고, 체크하면 같은 줄이 다음 단계로 넘어갑니다.
+// config.checklist에는 직접 적은 일과, 프로젝트의 일에 따로 정해 둔 것(마감 시각, 오늘로 올린 날짜)만 남깁니다.
 function checklistViews(tasks) {
-  const find = new Map(tasks.map(t => [t.ref, t]));
+  const list = state.config.checklist;
   const save = () => { commitConfig(); render(); };
-  const view = entry => {
-    if (!entry.ref) return { entry, name: entry.text, text: entry.text, done: !!entry.done, target: entry.target, check() { entry.done = !entry.done; save(); } };
-    let task = find.get(entry.ref);
-    // 제작물·키 디자인은 지금 단계를 따라갑니다. 시안 확정을 끝내면 같은 줄이 발주로 넘어가고, 마감도 그 단계의 마감일로 바뀝니다.
-    // 모든 단계를 끝냈으면 마지막 단계를 끝낸 것으로 보여 줍니다.
-    if (task?.flow) task = find.get(entry.ref.replace(/\d+$/, Math.min(task.flow.at, task.flow.names.length - 1)));
-    const time = entry.time || entry.target?.slice(11, 16) || END_OF_DAY;     // 예전 방식(target)으로 담긴 항목도 읽습니다
-    if (!task) return { entry, name: '프로젝트에서 지워진 일', text: '프로젝트에서 지워진 일', done: false, gone: true, target: `${today()}T${time}` };
+  // 프로젝트의 일에 무언가를 처음 정할 때 그 설정을 목록에 넣고 저장합니다.
+  const hold = entry => { if (!list.includes(entry)) list.push(Object.assign(entry, { id: newId() })); save(); };
+  const settings = new Map(list.filter(entry => entry.ref).map(entry => [flowKey(entry.ref), entry]));
+
+  // 다 끝낸 일은 내립니다. 다만 방금 체크한 것(state.kept)은 잘못 눌렀을 때 되돌릴 수 있게 줄을 그어 남겨 둡니다.
+  const current = t => !t.flow || t.index === Math.min(t.flow.at, t.flow.names.length - 1);
+  const linked = tasks.filter(t => current(t) && (!t.done || state.kept.has(flowKey(t.ref)))).map(task => {
+    const key = flowKey(task.ref), entry = settings.get(key) || { ref: task.ref };
+    const time = entry.time || entry.target?.slice(11, 16) || task.time || END_OF_DAY;     // 예전 방식(target)으로 담긴 항목도 읽습니다
     // 체크하면 그 단계까지 끝낸 것으로, 풀면 그 단계로 되돌립니다.
-    const check = () => task.flow ? task.flow.go(task.done ? task.index : task.index + 1) : task.toggle();
-    return { entry, task, name: task.flow ? task.short : task.text, step: task.flow && !task.done ? task.step : '', text: task.text, done: task.done, target: `${task.date}T${time}`, check };
-  };
-  const views = state.config.checklist.map(view).sort((a, b) => a.target.localeCompare(b.target));
+    const check = () => { state.kept.add(key); task.flow ? task.flow.go(task.done ? task.index : task.index + 1) : task.toggle(); };
+    const back = task.flow && !task.done && task.index > 0 ? () => task.flow.go(task.index - 1) : null;
+    return { entry, task, name: task.flow ? task.short : task.text, step: task.flow && !task.done ? task.step : '', text: task.text, done: task.done, target: `${task.date}T${time}`, check, back };
+  });
+  const free = list.filter(entry => !entry.ref).map(entry => (
+    { entry, name: entry.text, text: entry.text, done: !!entry.done, target: entry.target, check() { entry.done = !entry.done; save(); } }));
+
+  const views = [...linked, ...free].sort((a, b) => a.target.localeCompare(b.target));
   views.forEach(v => { v.late = isPast(v.target) && !v.done; });
   // 오늘 마감: 마감이 오늘이거나, 마감이 지났는데 아직 끝내지 않은 것
   const dueToday = v => v.target.slice(0, 10) === today() || (!v.done && v.target.slice(0, 10) < today());
   const pinned = v => v.entry.today === today();                                // 오늘 하려고 올린 것
-  // 시안 체크 단계이거나 그 뒤인 일은 오늘 구역 맨 아래에 따로 모읍니다.
+  // 시안 체크 단계이거나 그 뒤인 일(발주처를 기다리는 일)은 날짜와 상관없이 따로 모읍니다.
   const afterProof = v => { const names = v.task?.flow?.names || [], at = names.indexOf('시안 체크'); return at >= 0 && v.task.flow.at >= at; };
-  const inToday = views.filter(v => dueToday(v) || pinned(v));
-  return { views, today: inToday.filter(v => !afterProof(v)), proof: inToday.filter(afterProof), rest: views.filter(v => !dueToday(v) && !pinned(v)), dueToday, pinned, save };
+  const mine = views.filter(v => !afterProof(v));
+  return { views, today: mine.filter(v => dueToday(v) || pinned(v)), proof: views.filter(afterProof), rest: mine.filter(v => !dueToday(v) && !pinned(v)),
+    movable: v => !afterProof(v) && !dueToday(v), pinned, hold, save };
 }
 // 줄들을 프로젝트별로 묶습니다: [[프로젝트(없으면 null), 줄들], ...]
 function byProject(rows) {
@@ -807,33 +813,6 @@ function drawPip() {
   // 작은 창은 창 테두리가 어두워서 혼자 다크 모드로 판정되곤 합니다. 사이트 화면의 밝기를 그대로 따르게 못 박아 둡니다.
   pip.win.document.documentElement.dataset.theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   pip.win.document.body.replaceChildren(checklistPanel(sortedProjects().filter(p => !p.archived).flatMap(tasksOf), true));
-}
-
-// 배정 창: 남은 일을 프로젝트별로 보여 주고, 고른 것을 체크리스트에 담습니다. 마감일은 각 일의 마감일, 시각만 여기서 정합니다.
-function openAssign(tasks) {
-  const list = state.config.checklist, taken = new Set(list.filter(entry => entry.ref).map(entry => flowKey(entry.ref))), chosen = new Set();
-  const time = h('input', { type: 'time', id: 'f-time', value: END_OF_DAY });
-  const box = h('div', { class: 'list' });
-  const pick = task => h('label', { class: 'pickrow' },
-    h('input', { type: 'checkbox', checked: chosen.has(task.ref), onchange: e => e.target.checked ? chosen.add(task.ref) : chosen.delete(task.ref) }),
-    h('span', {}, h('b', {}, task.text)), h('small', {}, short(task.date)));
-  const fill = () => {
-    const open = tasks.filter(t => !t.done && !taken.has(flowKey(t.ref)) && t.now);
-    const groups = new Map();                              // 프로젝트별로 묶기
-    for (const t of open) groups.set(t.project, [...(groups.get(t.project) || []), t]);
-    box.replaceChildren(...[...groups].map(([project, group]) => h('fieldset', {}, h('legend', { style: { color: project.color } }, project.name), group.map(pick))),
-      ...(open.length ? [] : [h('p', { class: 'empty' }, '남은 일 없음')]));
-  };
-  const add = () => {
-    chosen.forEach(ref => list.push({ id: newId(), ref, time: time.value || END_OF_DAY }));
-    commitConfig(); closeDialog(); render();
-  };
-  fill();
-  openDialog('남은 일 배정',
-    h('div', { class: 'form' },
-      h('label', { class: 'field' }, h('span', {}, '마감 시각 (날짜는 각 일의 마감일)'), time),
-      box,
-      h('footer', {}, button('취소', closeDialog), button('체크리스트에 담기', add, 'primary'))));
 }
 
 function monthGrid(tasks) {
@@ -880,10 +859,9 @@ function projectCard(project, reorder) {
       h('span', { class: 'dday' }, dday(project.date)),
       timeline(project),
       h('span', { class: 'next' + (next && next.date < today() ? ' late' : '') }, next ? [h('b', {}, next.text), h('time', {}, short(next.date))] : '남은 일 없음'),
-      next && goalButton(next),
       h('span', { class: 'count' }, `남은 일 ${left.length}`)),
     h('div', { class: 'todos' },
-      left.map(t => taskRow(t, false, goalButton(t))),
+      left.map(t => taskRow(t)),
       done.length > 0 && h('details', {}, h('summary', {}, `끝낸 일 ${done.length}`), done.map(t => taskRow(t)))));
 }
 
