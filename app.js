@@ -676,7 +676,8 @@ function calendarView() {
 
 // 체크리스트: 위에는 오늘(오늘 마감 + 오늘 하려고 올린 일), 아래에는 나머지 전체. 프로젝트의 일을 배정하거나 직접 적어 넣습니다.
 //   tasks: 진행 중인 프로젝트의 모든 할 일. 배정한 항목은 ref로 그 할 일을 가리킵니다.
-//   mini: 작은 창에 그릴 때. 입력 양식을 여는 버튼을 뺍니다. (양식은 사이트 화면에만 있습니다)
+//   mini: 작은 창에 그릴 때. 메모장처럼 한 줄에 하나씩 촘촘하게 그립니다(miniGroup).
+//         (입력 양식은 사이트 화면에만 있어서, 추가·배정·마감 고치기·빼기는 사이트 화면에서 합니다)
 function checklistPanel(tasks, mini = false) {
   const list = state.config.checklist;
   const { views, today: todayRows, proof, rest, dueToday, pinned, save } = checklistViews(tasks);
@@ -695,13 +696,32 @@ function checklistPanel(tasks, mini = false) {
     h('input', { type: 'checkbox', checked: v.done, disabled: v.gone, onchange: v.check, 'aria-label': v.text + ' 끝냄' }),
     h('span', { class: 'what' }, v.name, v.task?.flow && !v.done && stepTrack(v.task.flow, true)),
     pin(v),
-    h('button', { type: 'button', class: 'until' + (v.late ? ' late' : ''), 'data-until': v.target, title: '마감 ' + v.target.replace('T', ' '), onclick: !mini && (() => editGoal(v)) }, untilText(v.target)),
+    h('button', { type: 'button', class: 'until' + (v.late ? ' late' : ''), 'data-until': v.target, title: '마감 ' + v.target.replace('T', ' '), onclick: () => editGoal(v) }, untilText(v.target)),
     button('×', () => { drop(list, v.entry); save(); }, 'tiny'));
   // 프로젝트 이름(옆에 D-day)을 한 번만 달고 그 아래에 그 프로젝트의 일을 늘어놓습니다. 직접 적은 일은 "기타"로 묶습니다.
-  const grouped = rows => byProject(rows).map(([project, group]) => [
+  const fullGroup = ([project, group]) => [
     h('h4', { style: project && { color: project.color } }, project ? [project.name, h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))] : '기타'),
-    group.map(row)]);
-  const part = (title, rows) => [h('h3', {}, `${title} ${rows.length}`), rows.length ? grouped(rows) : h('p', { class: 'empty' }, '없음')];
+    group.map(row)];
+  // 작은 창의 한 프로젝트: 줄을 아끼려고 겹치는 것을 합칩니다.
+  //   - 그 프로젝트의 일들이 똑같이 가진 것(지금 단계, 남은 시간)은 프로젝트 줄에 한 번만 적고, 다른 것만 각 줄에 적습니다
+  //   - 일이 하나뿐이면 프로젝트 줄을 따로 두지 않고 그 한 줄 앞에 프로젝트 이름을 붙입니다
+  //   - 프로젝트 이름 앞의 연도는 뺍니다
+  const left = v => untilText(v.target).replace(' 남음', '');
+  const meta = (step, until, late) => h('span', { class: 'meta' }, step && h('b', { style: { color: LOOK[step].color } }, step), until && h('span', { class: late ? 'late' : '' }, until));
+  const miniGroup = ([project, group]) => {
+    const solo = group.length === 1, name = project ? project.name.replace(/^\d{4}년?\s*/, '') : '기타';
+    const shared = pick => !solo && group.every(v => pick(v) === pick(group[0])) ? pick(group[0]) : null;   // null = 줄마다 다름
+    const step = shared(v => v.step || ''), until = shared(left);
+    return [
+      !solo && h('h4', { style: project && { color: project.color } },
+        h('span', { class: 'nm' }, name), project && h('small', {}, dday(project.date)), meta(step, until, group[0].late)),
+      group.map(v => h('label', { class: 'goal' + (v.done ? ' done' : '') },
+        h('input', { type: 'checkbox', checked: v.done, disabled: v.gone, onchange: v.check }),
+        h('span', { class: 'what' }, solo && project && h('b', { class: 'pj', style: { color: project.color } }, name), h('span', { class: 'nm' }, v.name)),
+        meta(step == null && v.step, until == null && left(v), v.late)))];
+  };
+  const grouped = rows => byProject(rows).map(mini ? miniGroup : fullGroup);
+  const part = (title, rows) => [!mini && h('h3', {}, `${title} ${rows.length}`), rows.length ? grouped(rows) : h('p', { class: 'empty' }, mini ? '오늘 할 일 없음' : '없음')];
   // 접었다 펼 수 있는 묶음. 접어 둔 상태는 이 기기에 기억합니다.
   const fold = (key, title, rows) => rows.length > 0 && h('details', {
     class: 'waitbox', open: !state.folded.has(key), ontoggle: e => setFold(key, !e.target.open),
@@ -709,13 +729,12 @@ function checklistPanel(tasks, mini = false) {
 
   const finished = views.filter(v => v.done);
   return h('aside', { class: 'goals' },
-    h('header', {}, h('h2', {}, '체크리스트'),
+    !mini && h('header', {}, h('h2', {}, '체크리스트'),
       finished.length > 0 && button('끝낸 것 지우기', () => { finished.forEach(v => drop(list, v.entry)); save(); }),
-      !mini && [
-        state.canInstall && button('모니터에 고정', () => desktop.install.request().catch(() => {})),
-        state.widget && !state.onTop && button('항상 위에 고정', () => pinWindow()),
-        !state.widget && 'documentPictureInPicture' in window && button(pip.win ? '작은 창 닫기' : '작은 창', togglePip),
-        button('직접 추가', addFree), button('남은 일 배정', () => openAssign(tasks), 'primary')]),
+      state.canInstall && button('모니터에 고정', () => desktop.install.request().catch(() => {})),
+      state.widget && !state.onTop && button('항상 위에 고정', () => pinWindow()),
+      !state.widget && 'documentPictureInPicture' in window && button(pip.win ? '작은 창 닫기' : '작은 창', togglePip),
+      button('직접 추가', addFree), button('남은 일 배정', () => openAssign(tasks), 'primary')),
     part('오늘', todayRows),                         // 오늘 마감인 일 + 오늘 하려고 올린 일
     fold('proof', '시안 체크부터', proof),
     fold('rest', '전체', rest));
@@ -764,14 +783,13 @@ function setFold(key, folded) {
 }
 
 /* 작은 창: 다른 창 위에 늘 떠 있는 작은 창(크롬·엣지의 Document Picture-in-Picture)에 체크리스트를 띄웁니다.
-   사이트 화면과 같은 체크리스트를 그대로 그리므로 창 안에서 체크하고, 단계를 넘기고, 묶음을 접고 펼 수 있습니다.
-   입력 양식은 사이트 화면에만 있어서, 양식을 여는 버튼(추가·배정·마감 시각)은 작은 창에서 뺍니다. */
+   메모장처럼 촘촘한 줄로 그리고, 창 안에서 체크하고(제작물은 체크하면 다음 단계로 넘어갑니다) 묶음을 접고 폅니다. */
 const pip = { win: null };
 
 async function togglePip() {
   if (pip.win) return pip.win.close();
   try {
-    const win = await documentPictureInPicture.requestWindow({ width: 380, height: 520 });
+    const win = await documentPictureInPicture.requestWindow({ width: 300, height: 320 });
     // 새 창은 빈 문서라서 글꼴과 스타일, 밝기 설정을 옮겨 줍니다.
     document.querySelectorAll('link[rel=stylesheet]').forEach(link => win.document.head.append(h('link', { rel: 'stylesheet', href: link.href })));
     win.document.title = '체크리스트';
