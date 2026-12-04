@@ -190,8 +190,8 @@ legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
 .goals h4 .dday { font-size: 11px; padding: 0 6px; }   /* 프로젝트 이름: 한 번만 */
 /* 오늘 구역의 단계별 박스: 단계 색으로 왼쪽 줄과 제목 */
 .stepbox { border: 1px solid var(--line); border-left: 3px solid var(--s); border-radius: 8px; padding: 6px 10px; margin-top: 6px; }
-.stepbox h5 { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--s); }
-.stepbox h5 small { font-weight: 400; color: var(--sub); }
+.stepbox > summary { font-size: 12px; font-weight: 700; color: var(--s); cursor: pointer; }
+.stepbox > summary small { font-weight: 400; color: var(--sub); }
 .stepbox h4 { margin-top: 4px; }
 .waitbox { margin-top: 8px; border-top: 1px solid var(--line); }
 .waitbox > summary { font-size: 12px; font-weight: 700; color: var(--sub); padding: 6px 0 0; cursor: pointer; }
@@ -275,7 +275,7 @@ body.pip { display: block; background: var(--surface); overflow-y: auto; font-si
 body.pip .goals { border: 0; border-radius: 0; position: static; padding: 5px 7px; gap: 0; }
 body.pip .goals .empty { padding: 0; font-size: 11px; }
 body.pip .stepbox { padding: 2px 5px 3px; margin: 0 0 3px; border-radius: 5px; }
-body.pip .stepbox h5 { font-size: 11px; gap: 4px; }
+body.pip .stepbox > summary { font-size: 11px; }
 body.pip .stepbox h4 { margin-top: 1px; }
 body.pip .waitbox { margin-top: 4px; padding-top: 2px; }
 body.pip .waitbox > summary { font-size: 11px; padding: 0; }

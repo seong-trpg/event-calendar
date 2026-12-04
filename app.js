@@ -307,7 +307,7 @@ const state = {
   picked: new Set(),            // 일괄 수정하려고 고른 제작물 id
   opened: new Set(),            // 캘린더 화면에서 펼쳐 둔 프로젝트 id
   kept: new Set(),              // 체크리스트에서 방금 끝낸 일(flowKey). 새로 고치기 전까지 줄을 그어 남겨 둡니다
-  folded: new Set(recall('folded') || []),   // 체크리스트에서 접어 둔 묶음 이름 ('proof', 'rest'). 이 기기에 기억합니다
+  folded: new Set(recall('folded') || []),   // 체크리스트에서 접어 둔 묶음 이름 ('proof', 'rest', 오늘의 단계 박스는 'step:디자인'처럼). 이 기기에 기억합니다
   widget: false,                // 데스크톱 앱 창(체크리스트만 보이는 위젯)인지
   onTop: false,                 // 위젯 창이 항상 위에 고정됐는지
   canInstall: false,            // 이 화면에서 데스크톱 앱으로 설치할 수 있는지
@@ -724,8 +724,9 @@ function checklistPanel(tasks, mini = false) {
   // 오늘 구역은 지금 단계별 박스로 묶습니다. 일하는 순서대로(디자인 → 시안 전달 → 시안 확정 → 발주 …) 놓고,
   // 단계가 없는 일(미팅·외근, 할 일, 직접 적은 일, 방금 끝낸 일)은 맨 아래 박스에 모읍니다.
   const byStep = rows => [...Object.keys(STEP), ''].map(step => [step, rows.filter(v => (v.step || '') === step)]).filter(([, group]) => group.length)
-    .map(([step, group]) => h('section', { class: 'stepbox', style: { '--s': step ? LOOK[step].color : 'var(--sub)' } },
-      h('h5', {}, step ? [lineIcon(LOOK[step].icon), step] : '일정·할 일', h('small', {}, group.length)), grouped(group, true)));
+    .map(([step, group]) => h('details', { class: 'stepbox', style: { '--s': step ? LOOK[step].color : 'var(--sub)' },
+      open: !state.folded.has('step:' + step), ontoggle: e => setFold('step:' + step, !e.target.open) },   // 박스마다 접고 폅니다
+      h('summary', {}, step ? [lineIcon(LOOK[step].icon), ' ', step] : '일정·할 일', ' ', h('small', {}, group.length)), grouped(group, true)));
   const part = (title, rows) => [!mini && h('h3', {}, `${title} ${rows.length}`), rows.length ? byStep(rows) : h('p', { class: 'empty' }, mini ? '오늘 할 일 없음' : '없음')];
   // 접었다 펼 수 있는 묶음. 접어 둔 상태는 이 기기에 기억합니다.
   const fold = (key, title, rows) => rows.length > 0 && h('details', {
