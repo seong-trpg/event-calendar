@@ -704,10 +704,10 @@ function checklistPanel(tasks, mini = false) {
   //   - 줄 끝의 ‹ 는 한 단계 뒤로 (체크는 한 단계 앞으로)
   const left = v => untilText(v.target).replace(' 남음', '');
   const meta = (step, until, late) => h('span', { class: 'meta' }, step && h('b', { style: { color: LOOK[step].color } }, step), until && h('span', { class: late ? 'late' : '' }, until));
-  const miniGroup = ([project, group]) => {
+  const miniGroup = ([project, group], noStep) => {
     const solo = group.length === 1, name = project ? shortName(project.name) : '기타';
     const shared = pick => !solo && group.every(v => pick(v) === pick(group[0])) ? pick(group[0]) : null;   // null = 줄마다 다름
-    const step = shared(v => v.step || ''), until = shared(left);
+    const step = noStep ? '' : shared(v => v.step || ''), until = shared(left);   // 단계 박스 안에서는 단계를 다시 적지 않습니다
     return [
       !solo && h('h4', { style: project && { color: project.color }, title: project?.name },
         h('span', { class: 'nm' }, name), project && h('small', {}, dday(project.date)), meta(step, until, group[0].late)),
@@ -717,8 +717,13 @@ function checklistPanel(tasks, mini = false) {
         meta(step == null && v.step, until == null && left(v), v.late),
         v.back ? h('button', { type: 'button', class: 'back', title: '이전 단계로', onclick: e => { e.preventDefault(); v.back(); } }, '‹') : h('i', { class: 'back' })))];
   };
-  const grouped = rows => byProject(rows).map(mini ? miniGroup : fullGroup);
-  const part = (title, rows) => [!mini && h('h3', {}, `${title} ${rows.length}`), rows.length ? grouped(rows) : h('p', { class: 'empty' }, mini ? '오늘 할 일 없음' : '없음')];
+  const grouped = (rows, noStep) => byProject(rows).map(pair => mini ? miniGroup(pair, noStep) : fullGroup(pair));
+  // 오늘 구역은 지금 단계별 박스로 묶습니다. 일하는 순서대로(디자인 → 시안 전달 → 시안 확정 → 발주 …) 놓고,
+  // 단계가 없는 일(미팅·외근, 할 일, 직접 적은 일, 방금 끝낸 일)은 맨 아래 박스에 모읍니다.
+  const byStep = rows => [...Object.keys(STEP), ''].map(step => [step, rows.filter(v => (v.step || '') === step)]).filter(([, group]) => group.length)
+    .map(([step, group]) => h('section', { class: 'stepbox', style: { '--s': step ? LOOK[step].color : 'var(--sub)' } },
+      h('h5', {}, step ? [lineIcon(LOOK[step].icon), step] : '일정·할 일', h('small', {}, group.length)), grouped(group, true)));
+  const part = (title, rows) => [!mini && h('h3', {}, `${title} ${rows.length}`), rows.length ? byStep(rows) : h('p', { class: 'empty' }, mini ? '오늘 할 일 없음' : '없음')];
   // 접었다 펼 수 있는 묶음. 접어 둔 상태는 이 기기에 기억합니다.
   const fold = (key, title, rows) => rows.length > 0 && h('details', {
     class: 'waitbox', open: !state.folded.has(key), ontoggle: e => setFold(key, !e.target.open),
