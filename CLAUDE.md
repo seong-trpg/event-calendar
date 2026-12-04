@@ -48,6 +48,7 @@ python3 -m http.server 8000   # http://localhost:8000
 - `v: 2` — 단계 번호 체계 버전
 
 **`projects/{id}`** — 프로젝트 하나
+- `short` — 체크리스트에 적는 줄인 이름. 비어 있으면 자동(연도를 빼고 앞 두 어절, `shortName`)
 - `name, date(행사일), venue, client, color, archived, order(끌어서 정한 순서)`
 - `key` `{ stage, form, due, note }` — 키 디자인. 모든 프로젝트는 키 디자인을 확정한 뒤 나머지를 만듭니다
 - `items[]` `{ id, name, kind, vendor, size, qty, spec, note, stage, designDue, orderDue, need, v }`

@@ -123,6 +123,7 @@ const KEEP = '__keep';   // 일괄 수정에서 "바꾸지 않음"을 뜻하는 
 const FORMS = {
   project: [
     { key: 'name',   label: '행사명', required: true },
+    { key: 'short',  label: '줄인 이름 (비우면 자동)' },
     { key: 'date',   label: '행사일', type: 'date', required: true },
     { key: 'venue',  label: '행사장' },
     { key: 'client', label: '클라이언트' },
@@ -263,8 +264,8 @@ function untilText(target) {
 // 단계 번호를 떼어 같은 일인지 가립니다. (미팅·외근·기타 할 일은 단계가 없어 그대로)
 const flowKey = ref => /:(event|todo):/.test(ref) ? ref : ref.replace(/:\d+$/, ':flow');
 const END_OF_DAY = '18:00';   // 체크리스트의 기본 마감 시각
-// 체크리스트에 적는 프로젝트 이름: 앞의 연도를 빼고 앞 두 어절만
-const shortName = name => name.replace(/^\d{4}년?\s*/, '').split(/\s+/).slice(0, 2).join(' ');
+// 체크리스트에 적는 프로젝트 이름: 프로젝트에 적어 둔 줄인 이름(short)이 먼저, 없으면 앞의 연도를 빼고 앞 두 어절만
+const shortName = project => project.short?.trim() || project.name.replace(/^\d{4}년?\s*/, '').split(/\s+/).slice(0, 2).join(' ');
 const isPast = target => new Date(target) < Date.now();
 // 직접 적는 일의 기본 마감: 오늘 18시 (18시가 지났으면 내일 18시)
 const defaultTarget = () => { const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); return iso(d) + 'T18:00'; };
@@ -696,7 +697,7 @@ function checklistPanel(tasks, mini = false) {
     v.task ? h('i') : button('×', () => { drop(list, v.entry); save(); }, 'tiny'));
   // 프로젝트 이름(옆에 D-day)을 한 번만 달고 그 아래에 그 프로젝트의 일을 늘어놓습니다. 직접 적은 일은 "기타"로 묶습니다.
   const fullGroup = ([project, group]) => [
-    h('h4', { style: project && { color: project.color }, title: project?.name }, project ? [shortName(project.name), h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))] : '기타'),
+    h('h4', { style: project && { color: project.color }, title: project?.name }, project ? [shortName(project), h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))] : '기타'),
     group.map(row)];
   // 작은 창의 한 프로젝트: 줄을 아끼려고 겹치는 것을 합칩니다.
   //   - 그 프로젝트의 일들이 똑같이 가진 것(지금 단계, 남은 시간)은 프로젝트 줄에 한 번만 적고, 다른 것만 각 줄에 적습니다
@@ -705,7 +706,7 @@ function checklistPanel(tasks, mini = false) {
   const left = v => untilText(v.target).replace(' 남음', '');
   const meta = (step, until, late) => h('span', { class: 'meta' }, step && h('b', { style: { color: LOOK[step].color } }, step), until && h('span', { class: late ? 'late' : '' }, until));
   const miniGroup = ([project, group], noStep) => {
-    const solo = group.length === 1, name = project ? shortName(project.name) : '기타';
+    const solo = group.length === 1, name = project ? shortName(project) : '기타';
     const shared = pick => !solo && group.every(v => pick(v) === pick(group[0])) ? pick(group[0]) : null;   // null = 줄마다 다름
     const step = noStep ? '' : shared(v => v.step || ''), until = shared(left);   // 단계 박스 안에서는 단계를 다시 적지 않습니다
     return [
