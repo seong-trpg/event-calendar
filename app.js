@@ -713,7 +713,7 @@ function checklistPanel(tasks, mini = false) {
         h('span', { class: 'nm' }, name), project && h('small', {}, dday(project.date)), meta(step, until, group[0].late)),
       group.map(v => h('label', { class: 'goal' + (v.done ? ' done' : '') },
         h('input', { type: 'checkbox', checked: v.done, onchange: v.check }),
-        h('span', { class: 'what' }, solo && project && h('b', { class: 'pj', style: { color: project.color } }, name), h('span', { class: 'nm' }, v.name)),
+        h('span', { class: 'what' }, solo && project && [h('b', { class: 'pj', style: { color: project.color } }, name), h('small', {}, dday(project.date))], h('span', { class: 'nm' }, v.name)),
         meta(step == null && v.step, until == null && left(v), v.late),
         v.back ? h('button', { type: 'button', class: 'back', title: '이전 단계로', onclick: e => { e.preventDefault(); v.back(); } }, '‹') : h('i', { class: 'back' })))];
   };

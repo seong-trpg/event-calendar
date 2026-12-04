@@ -274,7 +274,7 @@ body.pip .waitbox > summary { font-size: 11px; padding: 0; }
 /* 프로젝트 줄과 할 일 줄: 왼쪽은 이름(넘치면 말줄임), 오른쪽은 단계·남은 시간 */
 body.pip .goals h4, body.pip .goal { display: grid; gap: 5px; padding: 0; margin: 0; border: 0; font-size: 12px; align-items: center; }
 body.pip .goals h4 { grid-template-columns: minmax(0, auto) auto 1fr; margin-top: 3px; font-size: 11px; }
-body.pip .goals h4 small { font-weight: 400; opacity: .75; }
+body.pip .goals h4 small, body.pip .goal .what small { font-weight: 400; opacity: .75; flex: none; font-size: 11px; color: var(--sub); }
 body.pip .goals h4 .meta { justify-self: end; margin-right: 17px; }   /* 줄 끝의 ‹ 자리만큼 비워 줄을 맞춤 */
 body.pip .goal { grid-template-columns: auto minmax(0, 1fr) auto 12px; cursor: pointer; }
 body.pip .back { border: 0; background: none; padding: 0; width: 12px; color: var(--sub); font-size: 13px; line-height: 1; cursor: pointer; }
