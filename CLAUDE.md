@@ -48,6 +48,7 @@ python3 -m http.server 8000   # http://localhost:8000
 - `v: 2` — 단계 번호 체계 버전
 
 **`projects/{id}`** — 프로젝트 하나
+- `away` — 다른 직원 담당. 프로젝트에 켜면 그 프로젝트의 일이 모두, 제작물(`items[].away`)에 켜면 그 제작물만 체크리스트 줄에서 빠지고, 체크리스트 맨 아래 "다른 직원 담당"에 프로젝트 이름과 D-day만 나옵니다. 캘린더와 프로젝트 화면은 그대로입니다
 - `short` — 체크리스트에 적는 줄인 이름. 비어 있으면 자동(연도를 빼고 앞 두 어절, `shortName`)
 - `name, date(행사일), venue, client, color, archived, order(끌어서 정한 순서)`
 - `key` `{ stage, form, due, note }` — 키 디자인. 모든 프로젝트는 키 디자인을 확정한 뒤 나머지를 만듭니다

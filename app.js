@@ -128,6 +128,7 @@ const FORMS = {
     { key: 'venue',  label: '행사장' },
     { key: 'client', label: '클라이언트' },
     { key: 'color',  label: '프로젝트 색', type: 'color' },
+    { key: 'away',   label: '다른 직원 담당', type: 'check' },
     { key: 'archived', label: '종료된 프로젝트로 보관', type: 'check' },
   ],
   item: [
@@ -142,6 +143,7 @@ const FORMS = {
     { key: 'orderDue',  label: '발주 마감일 (비우면 자동)', type: 'date' },
     { key: 'need',   label: '도착 필요일 (비우면 자동)', type: 'date' },
     { key: 'tbd',    label: '사전 견학 후 사이즈 확정', type: 'check' },
+    { key: 'away',   label: '다른 직원 담당', type: 'check' },
   ],
   // 일괄 수정: "그대로 두기"이거나 비워 둔 칸은 바꾸지 않습니다.
   bulk: [
@@ -150,6 +152,7 @@ const FORMS = {
     { key: 'designDue', label: '디자인 마감일 (비우면 그대로)', type: 'date' },
     { key: 'orderDue',  label: '발주 마감일 (비우면 그대로)', type: 'date' },
     { key: 'need',   label: '도착 필요일 (비우면 그대로)', type: 'date' },
+    { key: 'away',   label: '담당', type: 'select', options: () => [[KEEP, '그대로 두기'], ['me', '내 담당'], ['other', '다른 직원 담당']] },
     { key: 'auto',   label: '직접 넣은 날짜를 지우고 자동 계산으로 되돌리기', type: 'check' },
   ],
   key: [
@@ -677,7 +680,7 @@ function calendarView() {
 //         (입력 양식은 사이트 화면에만 있어서, 추가·마감 고치기·오늘로 올리기는 사이트 화면에서 합니다)
 function checklistPanel(tasks, mini = false) {
   const list = state.config.checklist;
-  const { views, today: todayRows, proof, rest, movable, pinned, hold, save } = checklistViews(tasks);
+  const { views, today: todayRows, proof, rest, others, movable, pinned, hold, save } = checklistViews(tasks);
 
   const editGoal = v => v.task
     ? openForm({ title: `마감 ${short(v.target.slice(0, 10))}`, fields: FORMS.goal, value: { time: v.target.slice(11) },
@@ -744,7 +747,13 @@ function checklistPanel(tasks, mini = false) {
       button('직접 추가', addFree, 'primary')),
     part('오늘', todayRows),                         // 오늘 마감이거나 마감이 지난 일 + 오늘 하려고 올린 일
     fold('proof', '시안 체크부터', proof),
-    fold('rest', '그 외', rest));
+    fold('rest', '그 외', rest),
+    // 다른 직원이 맡은 일은 줄로 올리지 않고, 맨 아래에 그 프로젝트 이름과 D-day만 적습니다.
+    others.length > 0 && h('details', { class: 'waitbox', open: !state.folded.has('away'), ontoggle: e => setFold('away', !e.target.open) },
+      h('summary', {}, `다른 직원 담당 ${others.length}`),
+      others.map(project => h('h4', { style: { color: project.color }, title: project.name }, mini
+        ? [h('span', { class: 'nm' }, shortName(project)), h('small', {}, dday(project.date))]
+        : [shortName(project), h('span', { class: 'dday', style: { '--c': project.color } }, dday(project.date))]))));
 }
 
 // 체크리스트에 올릴 줄을 만들고 세 구역으로 나눕니다.
@@ -759,9 +768,12 @@ function checklistViews(tasks) {
   const hold = entry => { if (!list.includes(entry)) list.push(Object.assign(entry, { id: newId() })); save(); };
   const settings = new Map(list.filter(entry => entry.ref).map(entry => [flowKey(entry.ref), entry]));
 
+  // 다른 직원 담당: 프로젝트를 통째로 넘겼거나(project.away), 제작물만 넘긴 것(item.away). 체크리스트 줄에서 빼고 프로젝트만 따로 모읍니다.
+  const away = t => t.project.away || t.item?.away;
+  const others = [...new Set(tasks.filter(t => away(t) && !t.done).map(t => t.project))].sort((a, b) => a.date.localeCompare(b.date));
   // 다 끝낸 일은 내립니다. 다만 방금 체크한 것(state.kept)은 잘못 눌렀을 때 되돌릴 수 있게 줄을 그어 남겨 둡니다.
   const current = t => !t.flow || t.index === Math.min(t.flow.at, t.flow.names.length - 1);
-  const linked = tasks.filter(t => current(t) && (!t.done || state.kept.has(flowKey(t.ref)))).map(task => {
+  const linked = tasks.filter(t => !away(t) && current(t) && (!t.done || state.kept.has(flowKey(t.ref)))).map(task => {
     const key = flowKey(task.ref), entry = settings.get(key) || { ref: task.ref };
     const time = entry.time || entry.target?.slice(11, 16) || task.time || END_OF_DAY;     // 예전 방식(target)으로 담긴 항목도 읽습니다
     // 체크하면 그 단계까지 끝낸 것으로, 풀면 그 단계로 되돌립니다.
@@ -780,7 +792,7 @@ function checklistViews(tasks) {
   // 시안 체크 단계이거나 그 뒤인 일(발주처를 기다리는 일)은 날짜와 상관없이 따로 모읍니다.
   const afterProof = v => { const names = v.task?.flow?.names || [], at = names.indexOf('시안 체크'); return at >= 0 && v.task.flow.at >= at; };
   const mine = views.filter(v => !afterProof(v));
-  return { views, today: mine.filter(v => dueToday(v) || pinned(v)), proof: views.filter(afterProof), rest: mine.filter(v => !dueToday(v) && !pinned(v)),
+  return { views, today: mine.filter(v => dueToday(v) || pinned(v)), proof: views.filter(afterProof), rest: mine.filter(v => !dueToday(v) && !pinned(v)), others,
     movable: v => !afterProof(v) && !dueToday(v), pinned, hold, save };
 }
 // 줄들을 프로젝트별로 묶습니다: [[프로젝트(없으면 null), 줄들], ...]
@@ -915,7 +927,7 @@ function statusTab(project) {
       grip(item.name, e => dragToReorder(e, '.item', false, to => { moveTo(project.items, item, to); commit(project); render(); })),
       h('input', { type: 'checkbox', class: 'pick', checked: state.picked.has(item.id), onchange: choose, 'aria-label': item.name + ' 선택' }),
       h('button', { type: 'button', class: 'name', onclick: () => editItem(project, item) },
-        h('b', {}, item.name), item.tbd && h('em', {}, '견학 후 사이즈 확정'),
+        h('b', {}, item.name), item.tbd && h('em', {}, '견학 후 사이즈 확정'), item.away && h('em', {}, '다른 직원 담당'),
         h('small', {}, [item.size, item.qty].filter(Boolean).join(' · ')),
         item.spec && h('small', { class: 'spec' }, item.spec),
         item.note && h('small', {}, '메모: ' + item.note)),
@@ -963,10 +975,11 @@ const editItem = (project, item) => openForm({
 });
 // 고른 제작물을 한꺼번에 고칩니다. 바꾼 칸만 반영하고, "삭제"는 고른 것을 모두 지웁니다.
 const editBulk = (project, items) => openForm({
-  title: `제작물 ${items.length}개 일괄 수정`, fields: FORMS.bulk, value: { vendor: KEEP, kind: KEEP },
+  title: `제작물 ${items.length}개 일괄 수정`, fields: FORMS.bulk, value: { vendor: KEEP, kind: KEEP, away: KEEP },
   onSave({ auto, ...values }) {
     const change = Object.fromEntries(Object.entries(values).filter(([key, v]) => v !== KEEP && (v !== '' || key === 'vendor')));
     if (auto) Object.assign(change, { designDue: '', orderDue: '', need: '' });
+    if (change.away) change.away = change.away === 'other';
     items.forEach(item => Object.assign(item, change));
     state.picked.clear(); commit(project);
   },
